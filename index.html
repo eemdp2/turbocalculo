@@ -1,1 +1,1357 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ligue 4 Online — Multiplayer em Tempo Real</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 100%);
+      min-height: 100vh;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
 
+    /* Animação suave de queda das fichas */
+    @keyframes dropPiece {
+      0% {
+        transform: translateY(-280px) scale(0.95);
+        opacity: 0.7;
+      }
+      70% {
+        transform: translateY(6px) scale(1.02);
+        opacity: 1;
+      }
+      85% {
+        transform: translateY(-3px) scale(0.99);
+      }
+      100% {
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .piece-drop {
+      animation: dropPiece 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Destaque pulsante para peças vencedoras */
+    @keyframes winPulse {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.85), 0 0 22px rgba(250, 204, 21, 0.9);
+      }
+      50% {
+        transform: scale(1.08);
+        box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.95), 0 0 32px rgba(250, 204, 21, 1);
+      }
+    }
+
+    .piece-winner {
+      animation: winPulse 1.1s infinite ease-in-out;
+      z-index: 10;
+    }
+
+    /* Balão flutuante de reação rápida */
+    @keyframes floatEmote {
+      0% {
+        opacity: 0;
+        transform: translateY(10px) scale(0.6);
+      }
+      15% {
+        opacity: 1;
+        transform: translateY(0) scale(1.15);
+      }
+      80% {
+        opacity: 1;
+        transform: translateY(-18px) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(-32px) scale(0.8);
+      }
+    }
+
+    .emote-bubble {
+      animation: floatEmote 2.6s ease-out forwards;
+    }
+
+    /* Estilização customizada da barra de rolagem do chat */
+    .chat-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .chat-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 8px;
+    }
+    .chat-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.5);
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-between p-3 sm:p-6">
+
+  <!-- Barra Superior / Cabeçalho -->
+  <header class="w-full max-w-5xl flex flex-wrap items-center justify-between gap-3 bg-slate-800/70 backdrop-blur-md border border-slate-700/80 rounded-2xl px-4 py-3 shadow-lg">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-amber-400 flex items-center justify-center shadow-md font-extrabold text-slate-950 text-lg">
+        L4
+      </div>
+      <div>
+        <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">Ligue 4 Arena Online</h1>
+        <p class="text-xs text-slate-400">Multiplayer fora da LAN em tempo real</p>
+      </div>
+    </div>
+
+    <!-- Status de Autenticação / Conexão Global -->
+    <div id="global-status" class="flex items-center gap-2 bg-slate-900/80 border border-slate-700 px-3 py-1.5 rounded-full text-xs font-medium text-slate-300">
+      <span id="global-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+      <span id="global-status-text">Conectando ao servidor...</span>
+    </div>
+  </header>
+
+  <!-- Notificação Flutuante (Substitui alert()) -->
+  <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- CONTEÚDO PRINCIPAL -->
+  <main class="w-full max-w-5xl my-auto py-4">
+
+    <!-- TELA 1: LOBBY (Criar ou Entrar na Sala) -->
+    <section id="lobby-screen" class="max-w-xl mx-auto bg-slate-800/80 backdrop-blur-lg border border-slate-700/80 rounded-3xl p-6 sm:p-8 shadow-2xl transition-all">
+      <div class="text-center mb-6">
+        <span class="inline-block px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-semibold uppercase tracking-wider mb-2">
+          Acesso Fácil via Internet
+        </span>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-white">Jogue com um amigo à distância</h2>
+        <p class="text-slate-400 text-sm mt-1">
+          Crie uma sala em 1 clique e envie o código de 4 letras ou o link direto para outro computador.
+        </p>
+      </div>
+
+      <!-- Configuração do Perfil do Jogador -->
+      <div class="bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4 mb-6">
+        <label for="player-name-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+          Seu Nome e Avatar
+        </label>
+        <div class="flex flex-col sm:flex-row gap-3">
+          <!-- Seletor de Avatar -->
+          <div class="flex items-center justify-between sm:justify-start gap-1.5 bg-slate-800 p-1.5 rounded-xl border border-slate-700" id="avatar-selector">
+            <button type="button" data-avatar="🚀" class="avatar-btn w-9 h-9 rounded-lg bg-indigo-600 text-lg flex items-center justify-center transition transform hover:scale-105">🚀</button>
+            <button type="button" data-avatar="🦊" class="avatar-btn w-9 h-9 rounded-lg hover:bg-slate-700 text-lg flex items-center justify-center transition transform hover:scale-105">🦊</button>
+            <button type="button" data-avatar="🐼" class="avatar-btn w-9 h-9 rounded-lg hover:bg-slate-700 text-lg flex items-center justify-center transition transform hover:scale-105">🐼</button>
+            <button type="button" data-avatar="🐉" class="avatar-btn w-9 h-9 rounded-lg hover:bg-slate-700 text-lg flex items-center justify-center transition transform hover:scale-105">🐉</button>
+            <button type="button" data-avatar="👾" class="avatar-btn w-9 h-9 rounded-lg hover:bg-slate-700 text-lg flex items-center justify-center transition transform hover:scale-105">👾</button>
+          </div>
+
+          <input
+            id="player-name-input"
+            type="text"
+            maxlength="16"
+            placeholder="Digite seu apelido..."
+            class="flex-1 bg-slate-800 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-4 py-2.5 text-white placeholder-slate-500 text-sm font-medium"
+          />
+        </div>
+      </div>
+
+      <!-- Ações Principais: Criar Sala ou Entrar na Sala -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- Card Criar Sala -->
+        <div class="bg-gradient-to-b from-indigo-600/20 to-slate-900/80 border border-indigo-500/40 rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xl mb-3">
+              ✨
+            </div>
+            <h3 class="text-lg font-bold text-white">Nova Sala</h3>
+            <p class="text-xs text-slate-400 mt-1 mb-4">
+              Gera um código exclusivo de 4 letras e um link pronto para compartilhar.
+            </p>
+          </div>
+          <button
+            id="create-room-btn"
+            class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition cursor-pointer disabled:opacity-50"
+          >
+            Criar Sala
+          </button>
+        </div>
+
+        <!-- Card Entrar na Sala -->
+        <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl mb-3">
+              🔑
+            </div>
+            <h3 class="text-lg font-bold text-white">Entrar na Sala</h3>
+            <p class="text-xs text-slate-400 mt-1 mb-3">
+              Digite o código de 4 letras enviado pelo seu amigo.
+            </p>
+            <input
+              id="room-code-input"
+              type="text"
+              maxlength="4"
+              placeholder="EX: ABCD"
+              class="w-full uppercase tracking-[0.35em] text-center font-extrabold text-lg bg-slate-800 border border-slate-600 focus:border-emerald-500 focus:outline-none rounded-xl py-2 px-3 text-white placeholder-slate-500 mb-3"
+            />
+          </div>
+          <button
+            id="join-room-btn"
+            class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-emerald-600/25 transition cursor-pointer disabled:opacity-50"
+          >
+            Entrar na Sala
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TELA 2: SALA DE JOGO MULTIPLAYER -->
+    <section id="game-screen" class="hidden grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- COLUNA ESQUERDA / CENTRO: Painel de Conexão + Tabuleiro (7 colunas no desktop) -->
+      <div class="lg:col-span-7 flex flex-col gap-4">
+
+        <!-- Barra da Sala e Compartilhamento -->
+        <div class="bg-slate-800/85 backdrop-blur-md border border-slate-700 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+          <div class="flex items-center gap-3">
+            <div class="bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-center">
+              <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Código da Sala</span>
+              <span id="display-room-code" class="text-xl font-black tracking-[0.25em] text-amber-400">----</span>
+            </div>
+            <div>
+              <div id="room-connection-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300">
+                <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                <span>Aguardando 2º jogador...</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-1">Compartilhe o código ou o link direto</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button
+              id="copy-link-btn"
+              class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow transition cursor-pointer"
+              title="Copiar link direto da sala"
+            >
+              <span>🔗</span>
+              <span>Copiar Link</span>
+            </button>
+            <button
+              id="leave-room-btn"
+              class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-rose-600/80 text-slate-200 hover:text-white text-xs font-semibold transition cursor-pointer"
+              title="Sair da sala"
+            >
+              Sair
+            </button>
+          </div>
+        </div>
+
+        <!-- Cartões dos 2 Jogadores Conectados -->
+        <div class="grid grid-cols-2 gap-3">
+          <!-- Jogador 1 (Vermelho/Rosa) -->
+          <div id="p1-card" class="relative bg-slate-800/90 border-2 border-slate-700 rounded-2xl p-3.5 transition-all">
+            <div id="p1-emote-slot" class="absolute -top-4 right-3 pointer-events-none text-2xl"></div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-400">
+                <span class="w-3 h-3 rounded-full bg-rose-500 inline-block shadow"></span>
+                Jogador 1
+              </span>
+              <span id="p1-online-status" class="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Online
+              </span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <div id="p1-avatar" class="w-10 h-10 rounded-xl bg-slate-900 flex items-center justify-center text-xl border border-slate-700">🚀</div>
+              <div class="min-w-0 flex-1">
+                <p id="p1-name" class="font-bold text-sm text-white truncate">Jogador 1</p>
+                <p id="p1-score" class="text-xs text-slate-400">Vitórias: 0</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Jogador 2 (Amarelo/Dourado) -->
+          <div id="p2-card" class="relative bg-slate-800/90 border-2 border-slate-700 rounded-2xl p-3.5 transition-all">
+            <div id="p2-emote-slot" class="absolute -top-4 right-3 pointer-events-none text-2xl"></div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                <span class="w-3 h-3 rounded-full bg-amber-400 inline-block shadow"></span>
+                Jogador 2
+              </span>
+              <span id="p2-online-status" class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                <span class="w-2 h-2 rounded-full bg-slate-500"></span> Aguardando
+              </span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <div id="p2-avatar" class="w-10 h-10 rounded-xl bg-slate-900 flex items-center justify-center text-xl border border-slate-700">⏳</div>
+              <div class="min-w-0 flex-1">
+                <p id="p2-name" class="font-bold text-sm text-slate-400 truncate">Aguardando amigo...</p>
+                <p id="p2-score" class="text-xs text-slate-500">Vitórias: 0</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Banner de Turno / Status da Partida -->
+        <div id="turn-banner" class="bg-slate-800 border border-slate-700 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span id="turn-indicator-dot" class="w-3.5 h-3.5 rounded-full bg-slate-500"></span>
+            <p id="turn-status-text" class="font-bold text-sm sm:text-base text-white">
+              Convide um amigo usando o código acima para começar!
+            </p>
+          </div>
+          <button
+            id="rematch-btn"
+            class="hidden px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition cursor-pointer"
+          >
+            Jogar Novamente
+          </button>
+        </div>
+
+        <!-- Tabuleiro Interativo do Ligue 4 (7 colunas x 6 linhas) -->
+        <div class="bg-blue-900/90 border-4 border-blue-700/80 rounded-3xl p-2.5 sm:p-4 shadow-2xl select-none">
+          <!-- Indicador de coluna ativa no hover / cursor remoto -->
+          <div id="column-selectors" class="grid grid-cols-7 gap-1.5 sm:gap-2.5 mb-2">
+            <!-- Gerado via JS -->
+          </div>
+
+          <!-- Grade de Células -->
+          <div id="board-grid" class="grid grid-cols-7 gap-1.5 sm:gap-2.5 bg-blue-950/90 p-2 sm:p-3 rounded-2xl border border-blue-800">
+            <!-- 42 células geradas via JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- COLUNA DIREITA: Interação ao Vivo (Reações Rápidas + Chat) (5 colunas no desktop) -->
+      <div class="lg:col-span-5 bg-slate-800/85 backdrop-blur-md border border-slate-700 rounded-3xl p-4 sm:p-5 flex flex-col h-[520px] lg:h-[630px] shadow-xl">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-700/80">
+          <div>
+            <h3 class="font-bold text-white text-base flex items-center gap-2">
+              <span>💬</span> Interação ao Vivo
+            </h3>
+            <p class="text-xs text-slate-400">Envie reações instantâneas ou converse durante a partida</p>
+          </div>
+          <span id="chat-live-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            Tempo Real
+          </span>
+        </div>
+
+        <!-- Barra de Reações Rápidas (Emotes) -->
+        <div class="py-3 border-b border-slate-700/80">
+          <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+            Reação Rápida (aparece no card)
+          </span>
+          <div class="grid grid-cols-6 gap-1.5" id="quick-emotes-bar">
+            <button type="button" data-emote="👋" class="emote-send-btn py-2 rounded-xl bg-slate-900/90 hover:bg-slate-700 border border-slate-700 text-lg transition active:scale-90 cursor-pointer" title="Oi!">👋</button>
+            <button type="button" data-emote="🔥" class="emote-send-btn py-2 rounded-xl bg-slate-900/90 hover:bg-slate-700 border border-slate-700 text-lg transition active:scale-90 cursor-pointer" title="Jogada incrível!">🔥</button>
+            <button type="button" data-emote="😂" class="emote-send-btn py-2 rounded-xl bg-slate-900/90 hover:bg-slate-700 border border-slate-700 text-lg transition active:scale-90 cursor-pointer" title="Haha!">😂</button>
+            <button type="button" data-emote="😱" class="emote-send-btn py-2 rounded-xl bg-slate-900/90 hover:bg-slate-700 border border-slate-700 text-lg transition active:scale-90 cursor-pointer" title="Nossa!">😱</button>
+            <button type="button" data-emote="🤔" class="emote-send-btn py-2 rounded-xl bg-slate-900/90 hover:bg-slate-700 border border-slate-700 text-lg transition active:scale-90 cursor-pointer" title="Pensando...">🤔</button>
+            <button type="button" data-emote="🏆" class="emote-send-btn py-2 rounded-xl bg-slate-900/90 hover:bg-slate-700 border border-slate-700 text-lg transition active:scale-90 cursor-pointer" title="GG!">🏆</button>
+          </div>
+        </div>
+
+        <!-- Mensagens Rápidas Prontas -->
+        <div class="flex gap-1.5 overflow-x-auto py-2.5 border-b border-slate-700/80 no-scrollbar">
+          <button type="button" data-quickmsg="Boa jogada! 👏" class="quick-msg-btn shrink-0 px-2.5 py-1 rounded-lg bg-slate-700/70 hover:bg-indigo-600/60 text-xs text-slate-200 transition cursor-pointer">Boa jogada! 👏</button>
+          <button type="button" data-quickmsg="Sua vez! ⏳" class="quick-msg-btn shrink-0 px-2.5 py-1 rounded-lg bg-slate-700/70 hover:bg-indigo-600/60 text-xs text-slate-200 transition cursor-pointer">Sua vez! ⏳</button>
+          <button type="button" data-quickmsg="Quase hein! 😅" class="quick-msg-btn shrink-0 px-2.5 py-1 rounded-lg bg-slate-700/70 hover:bg-indigo-600/60 text-xs text-slate-200 transition cursor-pointer">Quase hein! 😅</button>
+          <button type="button" data-quickmsg="Revanche? 🔄" class="quick-msg-btn shrink-0 px-2.5 py-1 rounded-lg bg-slate-700/70 hover:bg-indigo-600/60 text-xs text-slate-200 transition cursor-pointer">Revanche? 🔄</button>
+        </div>
+
+        <!-- Lista de Mensagens do Chat -->
+        <div id="chat-messages" class="flex-1 overflow-y-auto chat-scroll py-3 space-y-2.5 pr-1">
+          <div class="text-center text-xs text-slate-500 py-4">
+            As mensagens desta sala aparecem aqui em tempo real.
+          </div>
+        </div>
+
+        <!-- Formulário de Envio de Mensagem -->
+        <form id="chat-form" class="pt-3 border-t border-slate-700/80 flex gap-2">
+          <input
+            id="chat-input"
+            type="text"
+            maxlength="140"
+            placeholder="Escreva uma mensagem..."
+            autocomplete="off"
+            class="flex-1 bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500"
+          />
+          <button
+            type="submit"
+            class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition cursor-pointer"
+          >
+            Enviar
+          </button>
+        </form>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Rodapé -->
+  <footer class="w-full max-w-5xl text-center text-xs text-slate-500 py-2">
+    Ligue 4 Multiplayer • Conecte dois jogadores em qualquer rede usando o código da sala ou link direto.
+  </footer>
+
+  <!-- Lógica Multiplayer com Firebase Firestore -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. CONFIGURAÇÃO E INICIALIZAÇÃO DO FIREBASE
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'ligue4-multiplayer-app';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+    let app = null;
+    let auth = null;
+    let db = null;
+    let currentUser = null;
+
+    // Estado local do jogador e da sala
+    const state = {
+      playerName: '',
+      playerAvatar: '🚀',
+      roomCode: null,
+      playerRole: null, // 'p1' ou 'p2'
+      roomUnsubscribe: null,
+      heartbeatInterval: null,
+      lastEmoteTimestampP1: 0,
+      lastEmoteTimestampP2: 0,
+      roomData: null,
+      hoveredCol: null
+    };
+
+    // Constantes do tabuleiro Ligue 4
+    const ROWS = 6;
+    const COLS = 7;
+
+    // Elementos do DOM
+    const el = {
+      globalDot: document.getElementById('global-dot'),
+      globalStatusText: document.getElementById('global-status-text'),
+      toastContainer: document.getElementById('toast-container'),
+      lobbyScreen: document.getElementById('lobby-screen'),
+      gameScreen: document.getElementById('game-screen'),
+      playerNameInput: document.getElementById('player-name-input'),
+      avatarBtns: document.querySelectorAll('.avatar-btn'),
+      createRoomBtn: document.getElementById('create-room-btn'),
+      roomCodeInput: document.getElementById('room-code-input'),
+      joinRoomBtn: document.getElementById('join-room-btn'),
+      displayRoomCode: document.getElementById('display-room-code'),
+      roomConnectionBadge: document.getElementById('room-connection-badge'),
+      copyLinkBtn: document.getElementById('copy-link-btn'),
+      leaveRoomBtn: document.getElementById('leave-room-btn'),
+      p1Card: document.getElementById('p1-card'),
+      p2Card: document.getElementById('p2-card'),
+      p1Avatar: document.getElementById('p1-avatar'),
+      p2Avatar: document.getElementById('p2-avatar'),
+      p1Name: document.getElementById('p1-name'),
+      p2Name: document.getElementById('p2-name'),
+      p1Score: document.getElementById('p1-score'),
+      p2Score: document.getElementById('p2-score'),
+      p1OnlineStatus: document.getElementById('p1-online-status'),
+      p2OnlineStatus: document.getElementById('p2-online-status'),
+      p1EmoteSlot: document.getElementById('p1-emote-slot'),
+      p2EmoteSlot: document.getElementById('p2-emote-slot'),
+      turnIndicatorDot: document.getElementById('turn-indicator-dot'),
+      turnStatusText: document.getElementById('turn-status-text'),
+      rematchBtn: document.getElementById('rematch-btn'),
+      columnSelectors: document.getElementById('column-selectors'),
+      boardGrid: document.getElementById('board-grid'),
+      chatMessages: document.getElementById('chat-messages'),
+      chatForm: document.getElementById('chat-form'),
+      chatInput: document.getElementById('chat-input'),
+      quickEmoteBtns: document.querySelectorAll('.emote-send-btn'),
+      quickMsgBtns: document.querySelectorAll('.quick-msg-btn')
+    };
+
+    // =========================================================================
+    // 2. UTILITÁRIOS DE UI E NOTIFICAÇÃO (Sem alert())
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const colors = {
+        info: 'bg-slate-800 border-indigo-500 text-white',
+        success: 'bg-emerald-900/95 border-emerald-500 text-emerald-100',
+        error: 'bg-rose-900/95 border-rose-500 text-rose-100'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto border-l-4 px-4 py-3 rounded-xl shadow-xl text-xs font-semibold backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      el.toastContainer.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(12px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // Gera um código legível de 4 letras maiúsculas (evitando letras ambíguas como O, I, L)
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return code;
+    }
+
+    // Cria tabuleiro vazio 6x7 (serializado em JSON para compatibilidade estrita com Firestore)
+    function createEmptyBoard() {
+      return Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+    }
+
+    function getRoomDocRef(code) {
+      // Caminho público obrigatório: /artifacts/{appId}/public/data/{collectionName}/{documentId}
+      return doc(db, 'artifacts', appId, 'public', 'data', 'ligue4_rooms', code);
+    }
+
+    // =========================================================================
+    // 3. AUTENTICAÇÃO OBRIGATÓRIA ANTES DE QUALQUER OPERAÇÃO NO FIRESTORE
+    // =========================================================================
+    async function initFirebaseAndAuth() {
+      try {
+        if (!firebaseConfig) {
+          throw new Error('Configuração de rede não encontrada.');
+        }
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        el.globalDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        el.globalStatusText.textContent = 'Servidor Online';
+
+        // Verifica se há código de sala na URL (?sala=XXXX) para preenchimento automático
+        const urlParams = new URLSearchParams(window.location.search);
+        const roomFromUrl = urlParams.get('sala');
+        if (roomFromUrl && roomFromUrl.trim().length === 4) {
+          el.roomCodeInput.value = roomFromUrl.trim().toUpperCase();
+          showToast(`Código da sala ${el.roomCodeInput.value} detectado no link!`, 'info');
+        }
+      } catch (err) {
+        console.error('Erro na inicialização:', err);
+        el.globalDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+        el.globalStatusText.textContent = 'Erro de conexão';
+        showToast('Não foi possível conectar ao servidor multiplayer.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 4. LÓGICA DO JOGO LIGUE 4 (Verificação de Vitória e Empate)
+    // =========================================================================
+    function checkWinner(board, playerNum) {
+      // Horizontal
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          if (
+            board[r][c] === playerNum &&
+            board[r][c + 1] === playerNum &&
+            board[r][c + 2] === playerNum &&
+            board[r][c + 3] === playerNum
+          ) {
+            return [[r, c], [r, c + 1], [r, c + 2], [r, c + 3]];
+          }
+        }
+      }
+      // Vertical
+      for (let r = 0; r <= ROWS - 4; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if (
+            board[r][c] === playerNum &&
+            board[r + 1][c] === playerNum &&
+            board[r + 2][c] === playerNum &&
+            board[r + 3][c] === playerNum
+          ) {
+            return [[r, c], [r + 1, c], [r + 2, c], [r + 3, c]];
+          }
+        }
+      }
+      // Diagonal descendente (\)
+      for (let r = 0; r <= ROWS - 4; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          if (
+            board[r][c] === playerNum &&
+            board[r + 1][c + 1] === playerNum &&
+            board[r + 2][c + 2] === playerNum &&
+            board[r + 3][c + 3] === playerNum
+          ) {
+            return [[r, c], [r + 1, c + 1], [r + 2, c + 2], [r + 3, c + 3]];
+          }
+        }
+      }
+      // Diagonal ascendente (/)
+      for (let r = 3; r < ROWS; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          if (
+            board[r][c] === playerNum &&
+            board[r - 1][c + 1] === playerNum &&
+            board[r - 2][c + 2] === playerNum &&
+            board[r - 3][c + 3] === playerNum
+          ) {
+            return [[r, c], [r - 1, c + 1], [r - 2, c + 2], [r - 3, c + 3]];
+          }
+        }
+      }
+      return null;
+    }
+
+    function isBoardFull(board) {
+      return board[0].every(cell => cell !== 0);
+    }
+
+    // =========================================================================
+    // 5. CRIAÇÃO E ENTRADA NA SALA MULTIPLAYER
+    // =========================================================================
+    function getValidatedProfile() {
+      const rawName = el.playerNameInput.value.trim();
+      const name = rawName.length > 0 ? rawName : `Jogador_${Math.floor(100 + Math.random() * 899)}`;
+      return {
+        name,
+        avatar: state.playerAvatar
+      };
+    }
+
+    async function handleCreateRoom() {
+      if (!currentUser) {
+        showToast('Aguarde a conexão com o servidor...', 'info');
+        return;
+      }
+
+      el.createRoomBtn.disabled = true;
+      el.createRoomBtn.textContent = 'Criando sala...';
+
+      try {
+        const profile = getValidatedProfile();
+        state.playerName = profile.name;
+
+        // Gera código único verificando se já existe
+        let code = generateRoomCode();
+        let roomRef = getRoomDocRef(code);
+        let snap = await getDoc(roomRef);
+        let attempts = 0;
+        while (snap.exists() && attempts < 5) {
+          code = generateRoomCode();
+          roomRef = getRoomDocRef(code);
+          snap = await getDoc(roomRef);
+          attempts++;
+        }
+
+        const now = Date.now();
+        const initialRoomData = {
+          roomCode: code,
+          createdAt: now,
+          status: 'waiting', // 'waiting' | 'playing' | 'finished'
+          turn: 'p1',
+          winner: null, // 'p1' | 'p2' | 'draw' | null
+          winningCellsJson: '[]',
+          lastMoveJson: 'null',
+          boardJson: JSON.stringify(createEmptyBoard()),
+          p1: {
+            uid: currentUser.uid,
+            name: profile.name,
+            avatar: profile.avatar,
+            score: 0,
+            lastSeen: now,
+            hoverCol: -1
+          },
+          p2: null,
+          emoteP1: null,
+          emoteP2: null,
+          messages: [
+            {
+              id: `sys_${now}`,
+              senderRole: 'system',
+              senderName: 'Sistema',
+              text: `Sala ${code} criada! Compartilhe o código ou o link para um amigo entrar.`,
+              timestamp: now
+            }
+          ]
+        };
+
+        await setDoc(roomRef, initialRoomData);
+
+        state.roomCode = code;
+        state.playerRole = 'p1';
+        enterGameArena(code);
+        showToast(`Sala ${code} criada com sucesso!`, 'success');
+      } catch (error) {
+        console.error('Erro ao criar sala:', error);
+        showToast('Erro ao criar a sala. Tente novamente.', 'error');
+      } finally {
+        el.createRoomBtn.disabled = false;
+        el.createRoomBtn.textContent = 'Criar Sala';
+      }
+    }
+
+    async function handleJoinRoom() {
+      if (!currentUser) {
+        showToast('Aguarde a conexão com o servidor...', 'info');
+        return;
+      }
+
+      const code = el.roomCodeInput.value.trim().toUpperCase();
+      if (code.length !== 4) {
+        showToast('Digite um código de sala válido com 4 letras.', 'error');
+        el.roomCodeInput.focus();
+        return;
+      }
+
+      el.joinRoomBtn.disabled = true;
+      el.joinRoomBtn.textContent = 'Entrando...';
+
+      try {
+        const roomRef = getRoomDocRef(code);
+        const snap = await getDoc(roomRef);
+
+        if (!snap.exists()) {
+          showToast(`Sala "${code}" não encontrada. Verifique o código.`, 'error');
+          return;
+        }
+
+        const data = snap.data();
+        const profile = getValidatedProfile();
+        state.playerName = profile.name;
+        const now = Date.now();
+
+        // Verifica se o usuário já faz parte da sala (reconexão)
+        if (data.p1 && data.p1.uid === currentUser.uid) {
+          state.roomCode = code;
+          state.playerRole = 'p1';
+          await updateDoc(roomRef, {
+            'p1.name': profile.name,
+            'p1.avatar': profile.avatar,
+            'p1.lastSeen': now
+          });
+          enterGameArena(code);
+          return;
+        }
+
+        if (data.p2 && data.p2.uid === currentUser.uid) {
+          state.roomCode = code;
+          state.playerRole = 'p2';
+          await updateDoc(roomRef, {
+            'p2.name': profile.name,
+            'p2.avatar': profile.avatar,
+            'p2.lastSeen': now
+          });
+          enterGameArena(code);
+          return;
+        }
+
+        // Verifica se há vaga para o Jogador 2 (ou se o P2 anterior desconectou há mais de 45s)
+        const p2IsInactive = data.p2 && (now - (data.p2.lastSeen || 0) > 45000);
+        if (data.p2 && !p2IsInactive) {
+          showToast('Esta sala já está cheia com 2 jogadores!', 'error');
+          return;
+        }
+
+        const updatedMessages = [
+          ...(data.messages || []),
+          {
+            id: `sys_${now}`,
+            senderRole: 'system',
+            senderName: 'Sistema',
+            text: `${profile.avatar} ${profile.name} entrou na sala! Partida iniciada.`,
+            timestamp: now
+          }
+        ];
+
+        await updateDoc(roomRef, {
+          status: 'playing',
+          p2: {
+            uid: currentUser.uid,
+            name: profile.name,
+            avatar: profile.avatar,
+            score: 0,
+            lastSeen: now,
+            hoverCol: -1
+          },
+          messages: updatedMessages
+        });
+
+        state.roomCode = code;
+        state.playerRole = 'p2';
+        enterGameArena(code);
+        showToast(`Você entrou na sala ${code}!`, 'success');
+      } catch (error) {
+        console.error('Erro ao entrar na sala:', error);
+        showToast('Não foi possível entrar na sala.', 'error');
+      } finally {
+        el.joinRoomBtn.disabled = false;
+        el.joinRoomBtn.textContent = 'Entrar na Sala';
+      }
+    }
+
+    // =========================================================================
+    // 6. SINCRONIZAÇÃO EM TEMPO REAL DA SALA E PRESENÇA ONLINE
+    // =========================================================================
+    function enterGameArena(code) {
+      el.lobbyScreen.classList.add('hidden');
+      el.gameScreen.classList.remove('hidden');
+      el.gameScreen.classList.add('grid');
+      el.displayRoomCode.textContent = code;
+
+      // Atualiza URL sem recarregar para facilitar compartilhamento
+      const newUrl = `${window.location.origin}${window.location.pathname}?sala=${code}`;
+      window.history.replaceState({}, '', newUrl);
+
+      buildBoardDOM();
+      startRoomListener(code);
+      startHeartbeat(code);
+    }
+
+    function startRoomListener(code) {
+      if (state.roomUnsubscribe) {
+        state.roomUnsubscribe();
+      }
+
+      const roomRef = getRoomDocRef(code);
+      state.roomUnsubscribe = onSnapshot(
+        roomRef,
+        (docSnap) => {
+          if (!docSnap.exists()) {
+            showToast('A sala foi encerrada.', 'info');
+            leaveRoom();
+            return;
+          }
+          state.roomData = docSnap.data();
+          renderRoomState(state.roomData);
+        },
+        (error) => {
+          console.error('Erro no listener em tempo real:', error);
+          showToast('Falha na sincronização em tempo real.', 'error');
+        }
+      );
+    }
+
+    // Envia sinal de vida a cada 8 segundos para mostrar status "Online" preciso
+    function startHeartbeat(code) {
+      if (state.heartbeatInterval) clearInterval(state.heartbeatInterval);
+
+      state.heartbeatInterval = setInterval(async () => {
+        if (!currentUser || !state.roomCode || !state.playerRole) return;
+        try {
+          const roomRef = getRoomDocRef(code);
+          const field = state.playerRole === 'p1' ? 'p1.lastSeen' : 'p2.lastSeen';
+          await updateDoc(roomRef, { [field]: Date.now() });
+        } catch (e) {
+          // Ignora falhas silenciosas de heartbeat
+        }
+      }, 8000);
+    }
+
+    async function leaveRoom() {
+      if (state.roomUnsubscribe) {
+        state.roomUnsubscribe();
+        state.roomUnsubscribe = null;
+      }
+      if (state.heartbeatInterval) {
+        clearInterval(state.heartbeatInterval);
+        state.heartbeatInterval = null;
+      }
+
+      // Notifica saída no chat se possível
+      if (currentUser && state.roomCode && state.roomData) {
+        try {
+          const roomRef = getRoomDocRef(state.roomCode);
+          const now = Date.now();
+          const msgs = [
+            ...(state.roomData.messages || []),
+            {
+              id: `sys_${now}`,
+              senderRole: 'system',
+              senderName: 'Sistema',
+              text: `${state.playerName} saiu da sala.`,
+              timestamp: now
+            }
+          ];
+          const updates = { messages: msgs };
+          if (state.playerRole === 'p2') {
+            updates.p2 = null;
+            updates.status = 'waiting';
+          }
+          await updateDoc(roomRef, updates);
+        } catch (e) {
+          // Ignora erro ao sair
+        }
+      }
+
+      state.roomCode = null;
+      state.playerRole = null;
+      state.roomData = null;
+
+      window.history.replaceState({}, '', window.location.pathname);
+      el.gameScreen.classList.add('hidden');
+      el.gameScreen.classList.remove('grid');
+      el.lobbyScreen.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 7. RENDERIZAÇÃO DA INTERFACE E TABULEIRO SINCRONIZADO
+    // =========================================================================
+    function buildBoardDOM() {
+      // Botões indicadores de coluna (topo do tabuleiro)
+      el.columnSelectors.innerHTML = '';
+      for (let c = 0; c < COLS; c++) {
+        const colIndicator = document.createElement('button');
+        colIndicator.type = 'button';
+        colIndicator.dataset.col = c;
+        colIndicator.className = 'h-7 sm:h-8 rounded-xl bg-blue-950/60 hover:bg-blue-800/80 border border-blue-700/50 flex items-center justify-center text-xs font-bold text-blue-300 transition cursor-pointer';
+        colIndicator.innerHTML = '▼';
+        colIndicator.addEventListener('click', () => handleColumnClick(c));
+        colIndicator.addEventListener('mouseenter', () => handleColumnHover(c));
+        el.columnSelectors.appendChild(colIndicator);
+      }
+
+      // Células do tabuleiro 6x7
+      el.boardGrid.innerHTML = '';
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.id = `cell-${r}-${c}`;
+          cell.dataset.row = r;
+          cell.dataset.col = c;
+          cell.className = 'aspect-square w-full rounded-full bg-slate-950/90 border-2 border-blue-900/90 shadow-inner flex items-center justify-center transition-all cursor-pointer relative overflow-hidden';
+          cell.addEventListener('click', () => handleColumnClick(c));
+          cell.addEventListener('mouseenter', () => handleColumnHover(c));
+          el.boardGrid.appendChild(cell);
+        }
+      }
+    }
+
+    function renderRoomState(data) {
+      const now = Date.now();
+      const board = JSON.parse(data.boardJson || '[]');
+      const winningCells = JSON.parse(data.winningCellsJson || '[]');
+      const lastMove = JSON.parse(data.lastMoveJson || 'null');
+
+      // 1. Atualiza cards e status de conexão dos dois jogadores
+      const p1Online = data.p1 && (now - (data.p1.lastSeen || 0) < 25000);
+      const p2Exists = Boolean(data.p2);
+      const p2Online = p2Exists && (now - (data.p2.lastSeen || 0) < 25000);
+
+      if (data.p1) {
+        el.p1Avatar.textContent = data.p1.avatar || '🚀';
+        el.p1Name.textContent = `${data.p1.name} ${state.playerRole === 'p1' ? '(Você)' : ''}`;
+        el.p1Score.textContent = `Vitórias: ${data.p1.score || 0}`;
+        el.p1OnlineStatus.innerHTML = p1Online
+          ? '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Online'
+          : '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Instável';
+        el.p1OnlineStatus.className = `inline-flex items-center gap-1 text-[11px] font-medium ${p1Online ? 'text-emerald-400' : 'text-amber-400'}`;
+      }
+
+      if (p2Exists) {
+        el.p2Avatar.textContent = data.p2.avatar || '🦊';
+        el.p2Name.textContent = `${data.p2.name} ${state.playerRole === 'p2' ? '(Você)' : ''}`;
+        el.p2Name.className = 'font-bold text-sm text-white truncate';
+        el.p2Score.textContent = `Vitórias: ${data.p2.score || 0}`;
+        el.p2OnlineStatus.innerHTML = p2Online
+          ? '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Online'
+          : '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Instável';
+        el.p2OnlineStatus.className = `inline-flex items-center gap-1 text-[11px] font-medium ${p2Online ? 'text-emerald-400' : 'text-amber-400'}`;
+      } else {
+        el.p2Avatar.textContent = '⏳';
+        el.p2Name.textContent = 'Aguardando amigo...';
+        el.p2Name.className = 'font-bold text-sm text-slate-400 truncate';
+        el.p2Score.textContent = 'Vitórias: 0';
+        el.p2OnlineStatus.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-500"></span> Aguardando';
+        el.p2OnlineStatus.className = 'inline-flex items-center gap-1 text-[11px] font-medium text-slate-400';
+      }
+
+      // Badge superior de conexão da sala
+      if (p2Exists) {
+        el.roomConnectionBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+        el.roomConnectionBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>2/2 Jogadores Conectados</span>';
+      } else {
+        el.roomConnectionBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+        el.roomConnectionBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span><span>1/2 Aguardando Oponente</span>';
+      }
+
+      // Destaca borda do jogador da vez
+      el.p1Card.classList.toggle('border-rose-500', data.status === 'playing' && data.turn === 'p1');
+      el.p1Card.classList.toggle('border-slate-700', !(data.status === 'playing' && data.turn === 'p1'));
+      el.p2Card.classList.toggle('border-amber-400', data.status === 'playing' && data.turn === 'p2');
+      el.p2Card.classList.toggle('border-slate-700', !(data.status === 'playing' && data.turn === 'p2'));
+
+      // 2. Atualiza Banner de Status / Turno
+      el.rematchBtn.classList.add('hidden');
+      if (!p2Exists || data.status === 'waiting') {
+        el.turnIndicatorDot.className = 'w-3.5 h-3.5 rounded-full bg-amber-400 animate-pulse';
+        el.turnStatusText.textContent = 'Compartilhe o código da sala para seu amigo entrar!';
+      } else if (data.status === 'playing') {
+        const isMyTurn = data.turn === state.playerRole;
+        const activePlayerName = data.turn === 'p1' ? data.p1?.name : data.p2?.name;
+        el.turnIndicatorDot.className = `w-3.5 h-3.5 rounded-full ${data.turn === 'p1' ? 'bg-rose-500' : 'bg-amber-400'} animate-ping`;
+        el.turnStatusText.textContent = isMyTurn
+          ? '🎯 Sua vez! Escolha uma coluna para jogar.'
+          : `⏳ Vez de ${activePlayerName}...`;
+      } else if (data.status === 'finished') {
+        el.rematchBtn.classList.remove('hidden');
+        if (data.winner === 'draw') {
+          el.turnIndicatorDot.className = 'w-3.5 h-3.5 rounded-full bg-slate-300';
+          el.turnStatusText.textContent = '🤝 Empate! O tabuleiro ficou completo.';
+        } else {
+          const winnerName = data.winner === 'p1' ? data.p1?.name : data.p2?.name;
+          const iWon = data.winner === state.playerRole;
+          el.turnIndicatorDot.className = `w-3.5 h-3.5 rounded-full ${data.winner === 'p1' ? 'bg-rose-500' : 'bg-amber-400'}`;
+          el.turnStatusText.textContent = iWon
+            ? `🏆 Parabéns! Você venceu a partida!`
+            : `🎉 ${winnerName} venceu a partida!`;
+        }
+      }
+
+      // 3. Atualiza Indicadores de Coluna (inclui cursor remoto do oponente)
+      const opponentRole = state.playerRole === 'p1' ? 'p2' : 'p1';
+      const opponentHoverCol = data[opponentRole]?.hoverCol ?? -1;
+      const selectorBtns = el.columnSelectors.children;
+
+      for (let c = 0; c < COLS; c++) {
+        const btn = selectorBtns[c];
+        if (!btn) continue;
+        if (opponentHoverCol === c && data.status === 'playing' && data.turn === opponentRole) {
+          btn.className = 'h-7 sm:h-8 rounded-xl bg-amber-500/30 border border-amber-400 flex items-center justify-center text-xs font-bold text-amber-300 transition';
+          btn.textContent = data[opponentRole]?.avatar || '👀';
+        } else {
+          btn.className = 'h-7 sm:h-8 rounded-xl bg-blue-950/60 hover:bg-blue-800/80 border border-blue-700/50 flex items-center justify-center text-xs font-bold text-blue-300 transition cursor-pointer';
+          btn.textContent = '▼';
+        }
+      }
+
+      // 4. Renderiza Peças no Tabuleiro
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cellEl = document.getElementById(`cell-${r}-${c}`);
+          if (!cellEl) continue;
+
+          const val = board[r]?.[c] || 0;
+          const isWinnerCell = winningCells.some(([wr, wc]) => wr === r && wc === c);
+          const isLastMove = lastMove && lastMove.r === r && lastMove.c === c;
+
+          cellEl.innerHTML = '';
+          if (val === 1 || val === 2) {
+            const piece = document.createElement('div');
+            const colorClasses = val === 1
+              ? 'bg-gradient-to-br from-rose-400 via-rose-500 to-rose-700 border-2 border-rose-200/70'
+              : 'bg-gradient-to-br from-amber-300 via-amber-400 to-amber-600 border-2 border-amber-100/80';
+
+            piece.className = `w-[84%] h-[84%] rounded-full shadow-lg ${colorClasses} ${isLastMove ? 'piece-drop' : ''} ${isWinnerCell ? 'piece-winner' : ''}`;
+            cellEl.appendChild(piece);
+          }
+        }
+      }
+
+      // 5. Renderiza Reações Rápidas (Emotes Flutuantes)
+      if (data.emoteP1 && data.emoteP1.timestamp > state.lastEmoteTimestampP1) {
+        state.lastEmoteTimestampP1 = data.emoteP1.timestamp;
+        triggerFloatingEmote(el.p1EmoteSlot, data.emoteP1.emoji);
+      }
+      if (data.emoteP2 && data.emoteP2.timestamp > state.lastEmoteTimestampP2) {
+        state.lastEmoteTimestampP2 = data.emoteP2.timestamp;
+        triggerFloatingEmote(el.p2EmoteSlot, data.emoteP2.emoji);
+      }
+
+      // 6. Renderiza Histórico de Chat
+      renderChatMessages(data.messages || []);
+    }
+
+    function triggerFloatingEmote(container, emoji) {
+      container.innerHTML = '';
+      const span = document.createElement('span');
+      span.className = 'inline-block emote-bubble drop-shadow-lg';
+      span.textContent = emoji;
+      container.appendChild(span);
+    }
+
+    function renderChatMessages(messages) {
+      el.chatMessages.innerHTML = '';
+      if (messages.length === 0) {
+        el.chatMessages.innerHTML = '<div class="text-center text-xs text-slate-500 py-4">Nenhuma mensagem ainda. Diga oi!</div>';
+        return;
+      }
+
+      messages.forEach((msg) => {
+        if (msg.senderRole === 'system') {
+          const sysDiv = document.createElement('div');
+          sysDiv.className = 'text-center my-1';
+          sysDiv.innerHTML = `<span class="inline-block bg-slate-900/80 border border-slate-700/80 text-slate-400 text-[11px] px-3 py-1 rounded-full">${escapeHtml(msg.text)}</span>`;
+          el.chatMessages.appendChild(sysDiv);
+          return;
+        }
+
+        const isMe = msg.senderRole === state.playerRole;
+        const wrapper = document.createElement('div');
+        wrapper.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'}`;
+
+        const bubbleColor = isMe
+          ? 'bg-indigo-600 text-white rounded-2xl rounded-br-sm'
+          : 'bg-slate-700/90 text-slate-100 rounded-2xl rounded-bl-sm';
+
+        wrapper.innerHTML = `
+          <span class="text-[10px] text-slate-400 mb-0.5 px-1">${escapeHtml(msg.senderName)}</span>
+          <div class="max-w-[85%] px-3.5 py-2 text-xs sm:text-sm shadow ${bubbleColor} break-words">
+            ${escapeHtml(msg.text)}
+          </div>
+        `;
+        el.chatMessages.appendChild(wrapper);
+      });
+
+      el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // =========================================================================
+    // 8. AÇÕES DO JOGADOR (Jogada, Hover Remoto, Revanche, Chat e Emotes)
+    // =========================================================================
+    let hoverThrottleTimer = null;
+    function handleColumnHover(colIndex) {
+      if (!currentUser || !state.roomCode || !state.roomData) return;
+      if (state.roomData.status !== 'playing' || state.roomData.turn !== state.playerRole) return;
+      if (state.hoveredCol === colIndex) return;
+
+      state.hoveredCol = colIndex;
+      clearTimeout(hoverThrottleTimer);
+      hoverThrottleTimer = setTimeout(async () => {
+        try {
+          const roomRef = getRoomDocRef(state.roomCode);
+          const field = state.playerRole === 'p1' ? 'p1.hoverCol' : 'p2.hoverCol';
+          await updateDoc(roomRef, { [field]: colIndex });
+        } catch (e) {
+          // Ignora erro de atualização de hover
+        }
+      }, 150);
+    }
+
+    async function handleColumnClick(colIndex) {
+      if (!currentUser || !state.roomCode || !state.roomData) return;
+
+      const data = state.roomData;
+      if (!data.p2 || data.status === 'waiting') {
+        showToast('Aguarde o segundo jogador entrar na sala!', 'info');
+        return;
+      }
+      if (data.status !== 'playing') {
+        showToast('A partida já terminou. Clique em "Jogar Novamente"!', 'info');
+        return;
+      }
+      if (data.turn !== state.playerRole) {
+        showToast('Aguarde a vez do seu oponente!', 'info');
+        return;
+      }
+
+      const board = JSON.parse(data.boardJson || '[]');
+      // Encontra a linha livre mais baixa na coluna escolhida
+      let targetRow = -1;
+      for (let r = ROWS - 1; r >= 0; r--) {
+        if (board[r][colIndex] === 0) {
+          targetRow = r;
+          break;
+        }
+      }
+
+      if (targetRow === -1) {
+        showToast('Esta coluna já está cheia!', 'error');
+        return;
+      }
+
+      const playerNum = state.playerRole === 'p1' ? 1 : 2;
+      board[targetRow][colIndex] = playerNum;
+
+      const winCells = checkWinner(board, playerNum);
+      const draw = !winCells && isBoardFull(board);
+      const nextTurn = state.playerRole === 'p1' ? 'p2' : 'p1';
+
+      const updates = {
+        boardJson: JSON.stringify(board),
+        lastMoveJson: JSON.stringify({ r: targetRow, c: colIndex, player: playerNum }),
+        [`${state.playerRole}.hoverCol`]: -1
+      };
+
+      if (winCells) {
+        const currentScore = data[state.playerRole]?.score || 0;
+        updates.status = 'finished';
+        updates.winner = state.playerRole;
+        updates.winningCellsJson = JSON.stringify(winCells);
+        updates[`${state.playerRole}.score`] = currentScore + 1;
+      } else if (draw) {
+        updates.status = 'finished';
+        updates.winner = 'draw';
+      } else {
+        updates.turn = nextTurn;
+      }
+
+      try {
+        const roomRef = getRoomDocRef(state.roomCode);
+        await updateDoc(roomRef, updates);
+      } catch (error) {
+        console.error('Erro ao registrar jogada:', error);
+        showToast('Erro ao enviar jogada. Tente novamente.', 'error');
+      }
+    }
+
+    async function handleRematch() {
+      if (!currentUser || !state.roomCode || !state.roomData) return;
+
+      try {
+        const roomRef = getRoomDocRef(state.roomCode);
+        const now = Date.now();
+        // Alterna quem começa a nova partida
+        const nextStarter = state.roomData.winner === 'p1' ? 'p2' : 'p1';
+        const msgs = [
+          ...(state.roomData.messages || []),
+          {
+            id: `sys_${now}`,
+            senderRole: 'system',
+            senderName: 'Sistema',
+            text: `🔄 Nova partida iniciada por ${state.playerName}!`,
+            timestamp: now
+          }
+        ];
+
+        await updateDoc(roomRef, {
+          status: 'playing',
+          turn: nextStarter,
+          winner: null,
+          winningCellsJson: '[]',
+          lastMoveJson: 'null',
+          boardJson: JSON.stringify(createEmptyBoard()),
+          messages: msgs
+        });
+      } catch (error) {
+        console.error('Erro ao reiniciar partida:', error);
+        showToast('Erro ao iniciar revanche.', 'error');
+      }
+    }
+
+    async function sendQuickEmote(emoji) {
+      if (!currentUser || !state.roomCode || !state.playerRole) return;
+      try {
+        const roomRef = getRoomDocRef(state.roomCode);
+        const field = state.playerRole === 'p1' ? 'emoteP1' : 'emoteP2';
+        await updateDoc(roomRef, {
+          [field]: {
+            emoji,
+            timestamp: Date.now()
+          }
+        });
+      } catch (error) {
+        console.error('Erro ao enviar emote:', error);
+      }
+    }
+
+    async function sendChatMessage(text) {
+      const cleanText = text.trim();
+      if (!cleanText || !currentUser || !state.roomCode || !state.roomData) return;
+
+      try {
+        const roomRef = getRoomDocRef(state.roomCode);
+        const now = Date.now();
+        const myProfile = state.roomData[state.playerRole];
+        const senderLabel = `${myProfile?.avatar || state.playerAvatar} ${myProfile?.name || state.playerName}`;
+
+        const currentMsgs = state.roomData.messages || [];
+        // Mantém as últimas 40 mensagens para desempenho ágil
+        const trimmedMsgs = currentMsgs.slice(-39);
+        trimmedMsgs.push({
+          id: `msg_${now}_${Math.random().toString(36).slice(2, 6)}`,
+          senderRole: state.playerRole,
+          senderName: senderLabel,
+          text: cleanText,
+          timestamp: now
+        });
+
+        await updateDoc(roomRef, { messages: trimmedMsgs });
+      } catch (error) {
+        console.error('Erro ao enviar mensagem:', error);
+        showToast('Falha ao enviar mensagem.', 'error');
+      }
+    }
+
+    function copyShareLink() {
+      if (!state.roomCode) return;
+      const shareUrl = `${window.location.origin}${window.location.pathname}?sala=${state.roomCode}`;
+
+      // Utiliza document.execCommand('copy') para compatibilidade segura em iframes
+      const tempInput = document.createElement('input');
+      tempInput.value = shareUrl;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      tempInput.setSelectionRange(0, 99999);
+
+      try {
+        document.execCommand('copy');
+        showToast(`Link da sala ${state.roomCode} copiado! Envie ao seu amigo.`, 'success');
+      } catch (err) {
+        showToast(`Código da sala: ${state.roomCode}`, 'info');
+      } finally {
+        document.body.removeChild(tempInput);
+      }
+    }
+
+    // =========================================================================
+    // 9. EVENT LISTENERS DA INTERFACE
+    // =========================================================================
+    el.avatarBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        el.avatarBtns.forEach((b) => b.classList.remove('bg-indigo-600'));
+        btn.classList.add('bg-indigo-600');
+        state.playerAvatar = btn.dataset.avatar;
+      });
+    });
+
+    el.createRoomBtn.addEventListener('click', handleCreateRoom);
+    el.joinRoomBtn.addEventListener('click', handleJoinRoom);
+    el.roomCodeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleJoinRoom();
+    });
+
+    el.copyLinkBtn.addEventListener('click', copyShareLink);
+    el.leaveRoomBtn.addEventListener('click', leaveRoom);
+    el.rematchBtn.addEventListener('click', handleRematch);
+
+    el.quickEmoteBtns.forEach((btn) => {
+      btn.addEventListener('click', () => sendQuickEmote(btn.dataset.emote));
+    });
+
+    el.quickMsgBtns.forEach((btn) => {
+      btn.addEventListener('click', () => sendChatMessage(btn.dataset.quickmsg));
+    });
+
+    el.chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = el.chatInput.value;
+      if (val.trim()) {
+        el.chatInput.value = '';
+        sendChatMessage(val);
+      }
+    });
+
+    // Inicia conexão ao carregar a página
+    window.addEventListener('DOMContentLoaded', initFirebaseAndAuth);
+  </script>
+</body>
+</html>
